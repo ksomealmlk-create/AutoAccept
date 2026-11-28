@@ -1171,7 +1171,18 @@ public class MyAccessibilityService extends AccessibilityService {
                                     findNodeByTexts(root, US_ACCEPT_TEXTS);
 
                             if (btn != null) {
-                                tapNode(btn);
+                                int variant = (taps[0] + 1) % 5;
+                                if (taps[0] == 0) {
+                                    Rect br = new Rect();
+                                    btn.getBoundsInScreen(br);
+                                    android.util.DisplayMetrics d0 =
+                                            getResources().getDisplayMetrics();
+                                    diag("الزر بقي بعد الضغطة الأولى | حدوده="
+                                            + br.toShortString() + " | الشاشة="
+                                            + d0.widthPixels + "x" + d0.heightPixels
+                                            + " | قابل للضغط=" + btn.isClickable());
+                                }
+                                tapVariant(btn, variant);
                                 taps[0]++;
                                 again = true;
                             } else if (hasAnyText(root, "على بعد")) {
@@ -1404,6 +1415,66 @@ public class MyAccessibilityService extends AccessibilityService {
 
         lastTapMethod = "فشل";
         return false;
+    }
+
+    /* طرق ضغط مختلفة: إذا واحدة ما اشتغلت مع Uber نجرب الثانية */
+    private boolean tapAtDur(int x, int y, long dur) {
+        if (Build.VERSION.SDK_INT < 24 || x <= 0 || y <= 0) {
+            return false;
+        }
+        try {
+            Path path = new Path();
+            path.moveTo(x, y);
+            GestureDescription.StrokeDescription stroke =
+                    new GestureDescription.StrokeDescription(path, 0, dur);
+            GestureDescription gesture = new GestureDescription.Builder()
+                    .addStroke(stroke).build();
+            return dispatchGesture(gesture, null, null);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean tapVariant(AccessibilityNodeInfo node, int variant) {
+        Rect r = new Rect();
+        node.getBoundsInScreen(r);
+        boolean ok = false;
+        switch (variant) {
+            case 0:
+                ok = tapAtDur(r.centerX(), r.centerY(), 50L);
+                break;
+            case 1:
+                ok = node.isClickable()
+                        && node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                if (!ok) {
+                    AccessibilityNodeInfo c = findClickableParent(node);
+                    ok = c != null
+                            && c.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                }
+                break;
+            case 2:
+                ok = tapAtDur(r.centerX(), r.centerY(), 130L);
+                break;
+            case 3:
+                AccessibilityNodeInfo cur = node;
+                for (int i = 0; i < 5 && cur != null; i++) {
+                    if (cur.isClickable()
+                            && cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                        ok = true;
+                        break;
+                    }
+                    cur = cur.getParent();
+                }
+                break;
+            default:
+                android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+                float yPct = Prefs.getUsTapYPercent(this);
+                ok = tapAtDur((int) (dm.widthPixels * 0.5f),
+                        (int) (dm.heightPixels * (yPct / 100f)), 80L);
+                break;
+        }
+        lastTapMethod = "طريقة" + variant;
+        return ok;
     }
 
     private boolean tapAt(int x, int y) {
