@@ -1185,7 +1185,8 @@ public class MyAccessibilityService extends AccessibilityService {
                                 tapVariant(btn, variant);
                                 taps[0]++;
                                 again = true;
-                            } else if (hasAnyText(root, "على بعد")) {
+                            } else if (hasAnyText(root, "على بعد")
+                                    || hasAnyText(root, "على بُعد")) {
                                 /* الزر مخفي: نكرر اللمس بالإحداثيات */
                                 android.util.DisplayMetrics dm =
                                         new android.util.DisplayMetrics();
@@ -1603,6 +1604,17 @@ public class MyAccessibilityService extends AccessibilityService {
             Matcher m = US_MINUTES_PATTERN.matcher(text);
             if (m.find()) {
                 return Integer.parseInt(m.group(1));
+            }
+
+            /* وقت مكتوب بالكلمات: "أقل من دقيقة واحدة" = 1 ، "دقيقتين" = 2 */
+            String w = stripDiacritics(text)
+                    .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا');
+            if (w.contains("اقل من دقيقه") || w.contains("اقل من دقيقة")
+                    || w.contains("دقيقه واحده") || w.contains("دقيقة واحدة")) {
+                return 1;
+            }
+            if (w.contains("دقيقتين") || w.contains("دقيقتان")) {
+                return 2;
             }
         } catch (NumberFormatException ignored) {
         }

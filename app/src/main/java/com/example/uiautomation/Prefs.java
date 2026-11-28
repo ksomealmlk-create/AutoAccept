@@ -226,7 +226,7 @@ public class Prefs {
 
     /** ارتفاع نقطة اللمس (٪ من الشاشة) إذا زر القبول مخفي عن إمكانية الوصول */
     public static float getUsTapYPercent(Context ctx) {
-        return prefs(ctx).getFloat("us_tap_y_percent", 87.3f);
+        return prefs(ctx).getFloat("us_tap_y_percent", 93.3f);
     }
 
     public static void setUsTapYPercent(Context ctx, float value) {
