@@ -197,6 +197,33 @@ public class Prefs {
         prefs(ctx).edit().putBoolean(KEY_US_AUTO_ACCEPT, value).apply();
     }
 
+    /** قبول كل الرحلات بدون شروط مسافة/وقت (افتراضي: شغّال) */
+    public static boolean isUsAcceptAll(Context ctx) {
+        return prefs(ctx).getBoolean("us_accept_all", true);
+    }
+
+    public static void setUsAcceptAll(Context ctx, boolean value) {
+        prefs(ctx).edit().putBoolean("us_accept_all", value).apply();
+    }
+
+    /** يقبل حتى لو ما قدر يقرأ المسافة أو الوقت من البطاقة (افتراضي: شغّال) */
+    public static boolean isUsAcceptUnreadable(Context ctx) {
+        return prefs(ctx).getBoolean("us_accept_unreadable", true);
+    }
+
+    public static void setUsAcceptUnreadable(Context ctx, boolean value) {
+        prefs(ctx).edit().putBoolean("us_accept_unreadable", value).apply();
+    }
+
+    /** نقطة صفراء تظهر ثانيتين بمكان الضغط (افتراضي: شغّال) */
+    public static boolean isUsShowTapDot(Context ctx) {
+        return prefs(ctx).getBoolean("us_show_tap_dot", true);
+    }
+
+    public static void setUsShowTapDot(Context ctx, boolean value) {
+        prefs(ctx).edit().putBoolean("us_show_tap_dot", value).apply();
+    }
+
     /** تجاهل تلقائي (زر X) */
     public static boolean isUsAutoRejectEnabled(Context ctx) {
         return prefs(ctx).getBoolean(KEY_US_AUTO_REJECT, true);

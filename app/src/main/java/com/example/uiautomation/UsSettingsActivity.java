@@ -2,7 +2,10 @@ package com.example.uiautomation;
 
 import android.os.Bundle;
 import android.view.View;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.RadioGroup;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -13,7 +16,8 @@ import androidx.appcompat.app.AppCompatActivity;
 /** إعدادات Uber أمريكا: تشغيل/إيقاف، أقصى مسافة، أقصى وقت وصول */
 public class UsSettingsActivity extends AppCompatActivity {
 
-    private Switch swEnabled, swAccept, swReject, swStats;
+    private Switch swEnabled, swAccept, swReject, swStats, swAcceptAll, swAcceptUnread, swTapDot;
+    private EditText etTapY;
     private RadioGroup rgDistance, rgMinutes;
 
     @Override
@@ -26,6 +30,10 @@ public class UsSettingsActivity extends AppCompatActivity {
         swAccept = findViewById(R.id.swUsAccept);
         swReject = findViewById(R.id.swUsReject);
         swStats = findViewById(R.id.swUsStats);
+        swAcceptAll = findViewById(R.id.swUsAcceptAll);
+        swAcceptUnread = findViewById(R.id.swUsAcceptUnread);
+        swTapDot = findViewById(R.id.swUsTapDot);
+        etTapY = findViewById(R.id.etUsTapY);
         rgDistance = findViewById(R.id.rgUsDistance);
         rgMinutes = findViewById(R.id.rgUsMinutes);
         Button btnSave = findViewById(R.id.btnSaveUs);
@@ -35,6 +43,10 @@ public class UsSettingsActivity extends AppCompatActivity {
         swAccept.setChecked(Prefs.isUsAutoAcceptEnabled(this));
         swReject.setChecked(Prefs.isUsAutoRejectEnabled(this));
         swStats.setChecked(Prefs.isUsStatsEnabled(this));
+        swAcceptAll.setChecked(Prefs.isUsAcceptAll(this));
+        swAcceptUnread.setChecked(Prefs.isUsAcceptUnreadable(this));
+        swTapDot.setChecked(Prefs.isUsShowTapDot(this));
+        etTapY.setText(String.valueOf(Prefs.getUsTapYPercent(this)));
 
         float km = Prefs.getUsMaxDistanceKm(this);
         if (km < 0) rgDistance.check(R.id.rbUsAny);
@@ -54,6 +66,7 @@ public class UsSettingsActivity extends AppCompatActivity {
         else rgMinutes.check(R.id.rbUsMin6);
 
         updateEnabledSummary();
+        updateAcceptAllSummary();
         updateOptionSummaries();
         updateDistanceSummary();
         updateTimeSummary();
@@ -72,6 +85,29 @@ public class UsSettingsActivity extends AppCompatActivity {
         swReject.setOnCheckedChangeListener((b, checked) -> {
             Prefs.setUsAutoRejectEnabled(this, checked);
             updateOptionSummaries();
+        });
+
+        swAcceptAll.setOnCheckedChangeListener((b, checked) -> {
+            Prefs.setUsAcceptAll(this, checked);
+            updateAcceptAllSummary();
+        });
+
+        swAcceptUnread.setOnCheckedChangeListener((b, checked) -> {
+            Prefs.setUsAcceptUnreadable(this, checked);
+            updateAcceptAllSummary();
+        });
+
+        swTapDot.setOnCheckedChangeListener((b, checked) -> {
+            Prefs.setUsShowTapDot(this, checked);
+            updateAcceptAllSummary();
+        });
+
+        etTapY.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(Editable e) {
+                saveTapY();
+            }
         });
 
         swStats.setOnCheckedChangeListener((b, checked) -> {
@@ -98,6 +134,10 @@ public class UsSettingsActivity extends AppCompatActivity {
             Prefs.setUsAutoAcceptEnabled(this, swAccept.isChecked());
             Prefs.setUsAutoRejectEnabled(this, swReject.isChecked());
             Prefs.setUsStatsEnabled(this, swStats.isChecked());
+            Prefs.setUsAcceptAll(this, swAcceptAll.isChecked());
+            Prefs.setUsAcceptUnreadable(this, swAcceptUnread.isChecked());
+            Prefs.setUsShowTapDot(this, swTapDot.isChecked());
+            saveTapY();
             Prefs.setUsMaxDistanceKm(this, selectedKm());
             Prefs.setUsMaxMinutes(this, selectedMinutes());
             Toast.makeText(this, "تم حفظ الإعدادات", Toast.LENGTH_SHORT).show();
@@ -111,6 +151,27 @@ public class UsSettingsActivity extends AppCompatActivity {
         String d = Prefs.getUsDiag(this);
         ((TextView) findViewById(R.id.tvUsDiag)).setText(
                 d.isEmpty() ? "ما صار أي فحص لطلب أمريكا لحد الآن" : d);
+    }
+
+    private void saveTapY() {
+        try {
+            float v = Float.parseFloat(etTapY.getText().toString().trim());
+            if (v >= 30f && v <= 99f) {
+                Prefs.setUsTapYPercent(this, v);
+            }
+        } catch (NumberFormatException ignored) {
+        }
+    }
+
+    private void updateAcceptAllSummary() {
+        ((TextView) findViewById(R.id.tvUsAcceptAllSummary))
+                .setText(swAcceptAll.isChecked()
+                        ? "شغّال (يتجاهل الحدود)" : "مطفي (يستخدم الحدود)");
+        ((TextView) findViewById(R.id.tvUsTapDotSummary))
+                .setText(swTapDot.isChecked() ? "شغّال" : "مطفي");
+        ((TextView) findViewById(R.id.tvUsAcceptUnreadSummary))
+                .setText(swAcceptUnread.isChecked()
+                        ? "شغّال (يقبل حتى لو ما قرا)" : "مطفي (يترك الطلب إذا ما قرا)");
     }
 
     private float selectedKm() {

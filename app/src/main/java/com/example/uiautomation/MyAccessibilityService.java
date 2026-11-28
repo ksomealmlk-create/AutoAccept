@@ -266,7 +266,7 @@ public class MyAccessibilityService extends AccessibilityService {
         }
     }
 
-    private static final long HEAVY_GAP_MS = 200L;
+    private static final long HEAVY_GAP_MS = 65L;
     private long lastHeavyAt = 0L;
 
     private boolean isOwnWindow(AccessibilityNodeInfo r) {
@@ -314,8 +314,9 @@ public class MyAccessibilityService extends AccessibilityService {
             /* الشاشة المنبثقة/الإشعار: الزر ممكن ما يطلع قابل للضغط، نكتفي بالنص + بطاقة «على بعد» */
             if (usMatchButton == null
                     && stripDiacritics(normalizedScreen).contains("على بعد")
-                    && extractUsMinutes(stripDiacritics(normalizeDigits(
-                    screenText.toString()))) != null) {
+                    && (Prefs.isUsAcceptUnreadable(this)
+                    || extractUsMinutes(stripDiacritics(normalizeDigits(
+                    screenText.toString()))) != null)) {
                 usMatchButton = findNodeByTexts(rootNode, US_ACCEPT_TEXTS);
             }
         }
@@ -840,7 +841,7 @@ public class MyAccessibilityService extends AccessibilityService {
     private void scheduleRecheck(long delayMs) {
         scanHandler.removeCallbacks(scanRunnable);
         scanPending = true;
-        scanHandler.postDelayed(scanRunnable, Math.max(50L, delayMs));
+        scanHandler.postDelayed(scanRunnable, Math.max(17L, delayMs));
     }
 
     /* ===================== Uber أمريكا ===================== */
@@ -875,7 +876,7 @@ public class MyAccessibilityService extends AccessibilityService {
 
     private long lastUsTapAt = 0L;
     private long lastUsHbAt = 0L;
-    private static final long US_TAP_COOLDOWN_MS = 1500L;
+    private static final long US_TAP_COOLDOWN_MS = 500L;
 
     private String lastDiagMsg = "";
 
@@ -909,11 +910,14 @@ public class MyAccessibilityService extends AccessibilityService {
             Double km = extractUsKm(clean);
             Integer minutes = extractUsMinutes(clean);
 
-            if (km == null && minutes == null) {
+            boolean acceptAll = Prefs.isUsAcceptAll(this);
+            boolean acceptUnread = Prefs.isUsAcceptUnreadable(this);
+
+            if (!acceptUnread && km == null && minutes == null) {
                 return false;
             }
 
-            if (now - lastUsTapAt < 3000L) {
+            if (now - lastUsTapAt < 1000L) {
                 return false;
             }
 
@@ -924,7 +928,10 @@ public class MyAccessibilityService extends AccessibilityService {
             boolean minutesOk = maxMinutes < 0
                     || (minutes != null && minutes <= maxMinutes);
 
-            if (!kmOk || !minutesOk) {
+            boolean kmPass = kmOk || (km == null ? acceptUnread : acceptAll);
+            boolean minPass = minutesOk
+                    || (minutes == null ? acceptUnread : acceptAll);
+            if (!kmPass || !minPass) {
                 return false;
             }
 
@@ -1018,10 +1025,15 @@ public class MyAccessibilityService extends AccessibilityService {
             return;
         }
 
+        boolean accAll = Prefs.isUsAcceptAll(this);
+        boolean accUnread = Prefs.isUsAcceptUnreadable(this);
+        boolean kmPass = kmOk || (km == null ? accUnread : accAll);
+        boolean minPass = minutesOk || (minutes == null ? accUnread : accAll);
+
         String reason;
-        if (!kmOk) {
+        if (!kmPass) {
             reason = (km == null) ? "NO_KM" : "OUT_KM";
-        } else if (!minutesOk) {
+        } else if (!minPass) {
             reason = (minutes == null) ? "NO_MIN" : "OUT_MIN";
         } else {
             reason = "OK";
@@ -1132,9 +1144,9 @@ public class MyAccessibilityService extends AccessibilityService {
     }
 
     /* ===== ضغطات سريعة متتالية حتى يختفي زر القبول (Uber أمريكا) ===== */
-    private static final long US_BURST_GAP_MS = 100L;
-    private static final long US_BURST_MAX_MS = 3500L;
-    private static final int US_BURST_MAX_TAPS = 30;
+    private static final long US_BURST_GAP_MS = 33L;
+    private static final long US_BURST_MAX_MS = 6000L;
+    private static final int US_BURST_MAX_TAPS = 40;
     private final AtomicBoolean usBurstOn = new AtomicBoolean(false);
 
     private boolean hasAnyText(AccessibilityNodeInfo root, String t) {
@@ -1185,8 +1197,9 @@ public class MyAccessibilityService extends AccessibilityService {
                                 tapVariant(btn, variant);
                                 taps[0]++;
                                 again = true;
-                            } else if (hasAnyText(root, "على بعد")
-                                    || hasAnyText(root, "على بُعد")) {
+                            } else if (taps[0] < 4
+                                    && (hasAnyText(root, "على بعد")
+                                    || hasAnyText(root, "على بُعد"))) {
                                 /* الزر مخفي: نكرر اللمس بالإحداثيات */
                                 android.util.DisplayMetrics dm =
                                         new android.util.DisplayMetrics();
@@ -1410,12 +1423,82 @@ public class MyAccessibilityService extends AccessibilityService {
 
         if (clickable != null
                 && clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            showTapDot(r.centerX(), r.centerY());
             lastTapMethod = "كليك";
             return true;
         }
 
         lastTapMethod = "فشل";
         return false;
+    }
+
+    /* ===== نقطة صفراء تبين مكان الضغط لمدة ثانيتين ===== */
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    private android.view.View tapDot;
+    private final Runnable hideTapDot = new Runnable() {
+        @Override
+        public void run() {
+            removeTapDot();
+        }
+    };
+
+    private void removeTapDot() {
+        try {
+            if (tapDot != null) {
+                ((android.view.WindowManager) getSystemService(WINDOW_SERVICE))
+                        .removeView(tapDot);
+            }
+        } catch (Exception ignored) {
+        }
+        tapDot = null;
+    }
+
+    private void showTapDot(final int x, final int y) {
+        if (!Prefs.isUsShowTapDot(this)) {
+            return;
+        }
+        uiHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    removeTapDot();
+                    uiHandler.removeCallbacks(hideTapDot);
+
+                    int size = (int) (getResources().getDisplayMetrics().density * 28);
+
+                    android.graphics.drawable.GradientDrawable g =
+                            new android.graphics.drawable.GradientDrawable();
+                    g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                    g.setColor(0xE6FFEB3B);
+                    g.setStroke(4, 0xFF000000);
+
+                    android.view.View v = new android.view.View(
+                            MyAccessibilityService.this);
+                    v.setBackground(g);
+
+                    android.view.WindowManager.LayoutParams lp =
+                            new android.view.WindowManager.LayoutParams(
+                                    size, size,
+                                    android.view.WindowManager.LayoutParams
+                                            .TYPE_ACCESSIBILITY_OVERLAY,
+                                    android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                            | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                                            | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                                            | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                                    android.graphics.PixelFormat.TRANSLUCENT);
+                    lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+                    lp.x = x - size / 2;
+                    lp.y = y - size / 2;
+
+                    ((android.view.WindowManager) getSystemService(WINDOW_SERVICE))
+                            .addView(v, lp);
+                    tapDot = v;
+                    uiHandler.postDelayed(hideTapDot, 2000L);
+                } catch (Exception e) {
+                    Log.d(TAG, "showTapDot فشل: " + e.getMessage());
+                }
+            }
+        });
     }
 
     /* طرق ضغط مختلفة: إذا واحدة ما اشتغلت مع Uber نجرب الثانية */
@@ -1430,7 +1513,11 @@ public class MyAccessibilityService extends AccessibilityService {
                     new GestureDescription.StrokeDescription(path, 0, dur);
             GestureDescription gesture = new GestureDescription.Builder()
                     .addStroke(stroke).build();
-            return dispatchGesture(gesture, null, null);
+            boolean okG = dispatchGesture(gesture, null, null);
+            if (okG) {
+                showTapDot(x, y);
+            }
+            return okG;
         } catch (Exception e) {
             return false;
         }
@@ -1442,7 +1529,7 @@ public class MyAccessibilityService extends AccessibilityService {
         boolean ok = false;
         switch (variant) {
             case 0:
-                ok = tapAtDur(r.centerX(), r.centerY(), 50L);
+                ok = tapAtDur(r.centerX(), r.centerY(), 20L);
                 break;
             case 1:
                 ok = node.isClickable()
@@ -1471,8 +1558,11 @@ public class MyAccessibilityService extends AccessibilityService {
                 android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
                 float yPct = Prefs.getUsTapYPercent(this);
                 ok = tapAtDur((int) (dm.widthPixels * 0.5f),
-                        (int) (dm.heightPixels * (yPct / 100f)), 80L);
+                        (int) (dm.heightPixels * (yPct / 100f)), 30L);
                 break;
+        }
+        if (ok && (variant == 1 || variant == 3)) {
+            showTapDot(r.centerX(), r.centerY());
         }
         lastTapMethod = "طريقة" + variant;
         return ok;
@@ -1489,12 +1579,16 @@ public class MyAccessibilityService extends AccessibilityService {
             path.moveTo(x, y);
 
             GestureDescription.StrokeDescription stroke =
-                    new GestureDescription.StrokeDescription(path, 0, 50);
+                    new GestureDescription.StrokeDescription(path, 0, 20);
 
             GestureDescription gesture = new GestureDescription.Builder()
                     .addStroke(stroke).build();
 
-            return dispatchGesture(gesture, null, null);
+            boolean okG = dispatchGesture(gesture, null, null);
+            if (okG) {
+                showTapDot(x, y);
+            }
+            return okG;
 
         } catch (Exception e) {
             Log.d(TAG, "tapAt فشل: " + e.getMessage());
