@@ -131,6 +131,7 @@ public class UsSettingsActivity extends AppCompatActivity {
 
         findViewById(R.id.btnUsScan).setOnClickListener(v -> {
             Prefs.setUsScanArmed(this, true);
+            ShotHelper.calibFile(this).delete();
             updateCalibStatus();
             Toast.makeText(this,
                     "جاهز. شغّل الأتمتة وافتح أوبر وانتظر أول رحلة",
@@ -140,6 +141,7 @@ public class UsSettingsActivity extends AppCompatActivity {
         findViewById(R.id.btnUsScanClear).setOnClickListener(v -> {
             Prefs.setUsScanArmed(this, false);
             Prefs.setUsCalib(this, "");
+            ShotHelper.calibFile(this).delete();
             updateCalibStatus();
             Toast.makeText(this, "انمسحت المعايرة", Toast.LENGTH_SHORT).show();
         });
@@ -169,7 +171,30 @@ public class UsSettingsActivity extends AppCompatActivity {
         updateCalibStatus();
     }
 
+    private void updateCalibImage() {
+        android.widget.ImageView iv = findViewById(R.id.ivUsCalib);
+        TextView hint = findViewById(R.id.tvUsCalibImgHint);
+        java.io.File f = ShotHelper.calibFile(this);
+        android.graphics.Bitmap b = null;
+        if (f.exists() && !Prefs.isUsScanArmed(this)) {
+            try {
+                b = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath());
+            } catch (Throwable ignored) {
+            }
+        }
+        if (b != null) {
+            iv.setImageBitmap(b);
+            iv.setVisibility(View.VISIBLE);
+            hint.setVisibility(View.VISIBLE);
+        } else {
+            iv.setImageDrawable(null);
+            iv.setVisibility(View.GONE);
+            hint.setVisibility(View.GONE);
+        }
+    }
+
     private void updateCalibStatus() {
+        updateCalibImage();
         TextView tv = findViewById(R.id.tvUsCalibStatus);
         if (Prefs.isUsScanArmed(this)) {
             tv.setText("⏳ بانتظار أول رحلة أمريكا... (ما راح يضغط عليها)");

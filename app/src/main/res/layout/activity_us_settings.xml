@@ -699,6 +699,24 @@
                 android:layout_marginTop="8dp"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
+            <TextView
+                android:id="@+id/tvUsCalibImgHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="صورة المعايرة: الأخضر = زر القبول (مكان الضغط)، البرتقالي = المسافة، الأزرق = الدقائق"
+                android:textColor="@color/text_muted"
+                android:textSize="11sp"
+                android:visibility="gone" />
+            <ImageView
+                android:id="@+id/ivUsCalib"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:adjustViewBounds="true"
+                android:maxHeight="520dp"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
             <Button
                 android:id="@+id/btnUsScan"
                 android:layout_width="match_parent"

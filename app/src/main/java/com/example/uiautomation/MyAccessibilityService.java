@@ -1429,9 +1429,32 @@ public class MyAccessibilityService extends AccessibilityService {
                     + pct(m[1]) + "%)");
             diag(msg);
 
+            /* صورة للشاشة مع تحديد الأماكن وكتابة اسم كل واحد */
+            try {
+                List<ShotHelper.Mark> marks = new ArrayList<>();
+                marks.add(ShotHelper.mark("① زر القبول: هنا يضغط التطبيق",
+                        accept.r, 0xFF16A34A));
+                if (kmN != null && kmN == minN) {
+                    marks.add(ShotHelper.mark("② المسافة + ③ الوقت: "
+                            + shortTxt(kmN.text), kmN.r, 0xFFD97706));
+                } else {
+                    if (kmN != null) {
+                        marks.add(ShotHelper.mark("② المسافة (كم): "
+                                + shortTxt(kmN.text), kmN.r, 0xFFD97706));
+                    }
+                    if (minN != null) {
+                        marks.add(ShotHelper.mark("③ الوقت (دقائق): "
+                                + shortTxt(minN.text), minN.r, 0xFF2F7BE0));
+                    }
+                }
+                ShotHelper.calibShot(this, marks, s[0], s[1],
+                        "معايرة الشاشة " + s[0] + "x" + s[1]);
+            } catch (Throwable ignored) {
+            }
+
             try {
                 Toast.makeText(this,
-                        "تمت المعايرة ✓ (بدون ما أضغط على هذي الرحلة)",
+                        "تمت المعايرة ✓ شوف الصورة بإعدادات أمريكا",
                         Toast.LENGTH_LONG).show();
             } catch (Exception ignored) {
             }
