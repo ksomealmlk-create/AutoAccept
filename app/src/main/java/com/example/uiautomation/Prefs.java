@@ -260,6 +260,24 @@ public class Prefs {
         prefs(ctx).edit().putFloat("us_tap_y_percent", value).apply();
     }
 
+    /** معايرة Scan لأوبر أمريكا: true = بانتظار أول رحلة تتقرأ وتنحفظ أماكنها */
+    public static boolean isUsScanArmed(Context ctx) {
+        return prefs(ctx).getBoolean("us_scan_armed", false);
+    }
+
+    public static void setUsScanArmed(Context ctx, boolean value) {
+        prefs(ctx).edit().putBoolean("us_scan_armed", value).apply();
+    }
+
+    /** نتيجة المعايرة: tapX,tapY,kmL,kmT,kmR,kmB,minL,minT,minR,minB (نسب من الشاشة) */
+    public static String getUsCalib(Context ctx) {
+        return prefs(ctx).getString("us_calib", "");
+    }
+
+    public static void setUsCalib(Context ctx, String value) {
+        prefs(ctx).edit().putString("us_calib", value).apply();
+    }
+
     /** أقصى وقت وصول بالدقائق (1 إلى 6). -1 = بلا تحديد */
     public static int getUsMaxMinutes(Context ctx) {
         return prefs(ctx).getInt(KEY_US_MAX_MINUTES, 4);

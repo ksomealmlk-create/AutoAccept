@@ -129,6 +129,21 @@ public class UsSettingsActivity extends AppCompatActivity {
         setupToggle(R.id.usDistHeader, R.id.usDistPanel, R.id.usDistArrow);
         setupToggle(R.id.usTimeHeader, R.id.usTimePanel, R.id.usTimeArrow);
 
+        findViewById(R.id.btnUsScan).setOnClickListener(v -> {
+            Prefs.setUsScanArmed(this, true);
+            updateCalibStatus();
+            Toast.makeText(this,
+                    "جاهز. شغّل الأتمتة وافتح أوبر وانتظر أول رحلة",
+                    Toast.LENGTH_LONG).show();
+        });
+
+        findViewById(R.id.btnUsScanClear).setOnClickListener(v -> {
+            Prefs.setUsScanArmed(this, false);
+            Prefs.setUsCalib(this, "");
+            updateCalibStatus();
+            Toast.makeText(this, "انمسحت المعايرة", Toast.LENGTH_SHORT).show();
+        });
+
         btnSave.setOnClickListener(v -> {
             Prefs.setUsEnabled(this, swEnabled.isChecked());
             Prefs.setUsAutoAcceptEnabled(this, swAccept.isChecked());
@@ -151,6 +166,34 @@ public class UsSettingsActivity extends AppCompatActivity {
         String d = Prefs.getUsDiag(this);
         ((TextView) findViewById(R.id.tvUsDiag)).setText(
                 d.isEmpty() ? "ما صار أي فحص لطلب أمريكا لحد الآن" : d);
+        updateCalibStatus();
+    }
+
+    private void updateCalibStatus() {
+        TextView tv = findViewById(R.id.tvUsCalibStatus);
+        if (Prefs.isUsScanArmed(this)) {
+            tv.setText("⏳ بانتظار أول رحلة أمريكا... (ما راح يضغط عليها)");
+            return;
+        }
+        String c = Prefs.getUsCalib(this);
+        if (c == null || c.isEmpty()) {
+            tv.setText("غير معايَر: يستخدم الإعدادات اليدوية");
+            return;
+        }
+        try {
+            String[] p = c.split(",");
+            float x = Float.parseFloat(p[0]) * 100f;
+            float y = Float.parseFloat(p[1]) * 100f;
+            boolean km = Float.parseFloat(p[2]) >= 0f;
+            boolean mn = Float.parseFloat(p[6]) >= 0f;
+            tv.setText("✓ معايَر: زر القبول عند (" + String.format(
+                    java.util.Locale.US, "%.1f", x) + "%, " + String.format(
+                    java.util.Locale.US, "%.1f", y) + "%) | المسافة: "
+                    + (km ? "انلقت" : "ما انلقت") + " | الدقائق: "
+                    + (mn ? "انلقت" : "ما انلقت"));
+        } catch (Exception e) {
+            tv.setText("✓ معايَر");
+        }
     }
 
     private void saveTapY() {

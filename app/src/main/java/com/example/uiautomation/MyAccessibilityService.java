@@ -307,6 +307,12 @@ public class MyAccessibilityService extends AccessibilityService {
                 || normalizedScreen.contains("اقبل")
                 || normalizedScreen.toLowerCase().contains("accept");
 
+        /* معايرة Scan: أول رحلة تتقرأ بس وتنحفظ أماكنها (بدون ضغط) */
+        if (usWords && Prefs.isUsScanArmed(this)
+                && runUsScan(rootNode, now)) {
+            return true;
+        }
+
         if (usOn && usWords) {
             usMatchButton =
                     findClickableByTexts(rootNode, US_ACCEPT_TEXTS);
@@ -331,7 +337,7 @@ public class MyAccessibilityService extends AccessibilityService {
         if (usOn && usMatchButton == null
                 && Prefs.isUsAutoAcceptEnabled(this)
                 && stripDiacritics(normalizedScreen).contains("على بعد")
-                && handleUsHiddenButton(screenText.toString(),
+                && handleUsHiddenButton(rootNode, screenText.toString(),
                 normalizedScreen, now)) {
             return true;
         }
@@ -901,7 +907,8 @@ public class MyAccessibilityService extends AccessibilityService {
     }
 
     /* زر القبول مو ظاهر لخدمة إمكانية الوصول: نقرأ البطاقة ونلمس مكان الزر */
-    private boolean handleUsHiddenButton(String rawText,
+    private boolean handleUsHiddenButton(AccessibilityNodeInfo root,
+                                         String rawText,
                                          String normalizedScreen,
                                          long now) {
         try {
@@ -909,6 +916,19 @@ public class MyAccessibilityService extends AccessibilityService {
 
             Double km = extractUsKm(clean);
             Integer minutes = extractUsMinutes(clean);
+
+            try {
+                Object[] cr = readByCalib(root);
+                if (cr != null) {
+                    if (cr[0] != null) {
+                        km = (Double) cr[0];
+                    }
+                    if (cr[1] != null) {
+                        minutes = (Integer) cr[1];
+                    }
+                }
+            } catch (Exception ignored) {
+            }
 
             boolean acceptAll = Prefs.isUsAcceptAll(this);
             boolean acceptUnread = Prefs.isUsAcceptUnreadable(this);
@@ -945,9 +965,9 @@ public class MyAccessibilityService extends AccessibilityService {
             ((android.view.WindowManager) getSystemService(WINDOW_SERVICE))
                     .getDefaultDisplay().getRealMetrics(dm);
 
-            float yPct = Prefs.getUsTapYPercent(this);
-            int x = (int) (dm.widthPixels * 0.5f);
-            int y = (int) (dm.heightPixels * (yPct / 100f));
+            int[] tp = usTapPoint();
+            int x = tp[0];
+            int y = tp[1];
 
             boolean sent = tapAt(x, y);
             lastTapMethod = sent ? "لمس بالإحداثيات" : "فشل";
@@ -1003,6 +1023,22 @@ public class MyAccessibilityService extends AccessibilityService {
         Double km = extractUsKm(clean);
         Integer minutes = extractUsMinutes(clean);
 
+        boolean calibUsed = false;
+        try {
+            Object[] cr = readByCalib(rootNode);
+            if (cr != null) {
+                if (cr[0] != null) {
+                    km = (Double) cr[0];
+                    calibUsed = true;
+                }
+                if (cr[1] != null) {
+                    minutes = (Integer) cr[1];
+                    calibUsed = true;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
         Log.d(TAG, "US نص الشاشة: "
                 + clean.substring(0, Math.min(300, clean.length())));
         Log.d(TAG, "US قراءة: كم=" + km + " دقايق=" + minutes);
@@ -1042,6 +1078,7 @@ public class MyAccessibilityService extends AccessibilityService {
         diag("قراءة: كم=" + km + " وقت=" + minutes
                 + " | الحد: كم=" + maxKm + " وقت=" + maxMinutes
                 + " | النتيجة=" + reason
+                + " | معايرة=" + (calibUsed ? "نعم" : "لا")
                 + " | نص=" + clean.substring(0, Math.min(180, clean.length()))
                 .replace('\n', ' '));
 
@@ -1156,6 +1193,257 @@ public class MyAccessibilityService extends AccessibilityService {
         return n != null && !n.isEmpty();
     }
 
+    /* ===== معايرة Scan: أول رحلة تتقرأ وتنحفظ أماكن الزر والمسافة والوقت (نسب من الشاشة) ===== */
+    private String calibRaw = null;
+    private float[] calibVals = null;
+
+    /** tapX,tapY,kmL,kmT,kmR,kmB,minL,minT,minR,minB أو null إذا ما في معايرة */
+    private float[] getCalib() {
+        String raw = Prefs.getUsCalib(this);
+        if (raw == null || raw.isEmpty()) {
+            calibRaw = null;
+            calibVals = null;
+            return null;
+        }
+        if (raw.equals(calibRaw)) {
+            return calibVals;
+        }
+        try {
+            String[] p = raw.split(",");
+            if (p.length < 10) {
+                return null;
+            }
+            float[] v = new float[10];
+            for (int i = 0; i < 10; i++) {
+                v[i] = Float.parseFloat(p[i].trim());
+            }
+            calibRaw = raw;
+            calibVals = v;
+            return v;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private int[] realScreen() {
+        android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+        ((android.view.WindowManager) getSystemService(WINDOW_SERVICE))
+                .getDefaultDisplay().getRealMetrics(dm);
+        return new int[]{dm.widthPixels, dm.heightPixels};
+    }
+
+    /** مكان اللمس: من المعايرة إذا موجودة، وإلا من الإعداد اليدوي */
+    private int[] usTapPoint() {
+        int[] s = realScreen();
+        float[] c = getCalib();
+        if (c != null && c[0] > 0f && c[1] > 0f) {
+            return new int[]{(int) (s[0] * c[0]), (int) (s[1] * c[1])};
+        }
+        float yPct = Prefs.getUsTapYPercent(this);
+        return new int[]{(int) (s[0] * 0.5f), (int) (s[1] * (yPct / 100f))};
+    }
+
+    /** نص العقدة اللي مركزها داخل المنطقة المعايرة (أو قريب منها) */
+    private String calibRegionText(List<TNode> all,
+                                   float l, float t, float r, float b) {
+        if (l < 0f || r <= l || b <= t) {
+            return null;
+        }
+        int[] s = realScreen();
+        float cx = (l + r) / 2f * s[0];
+        float cy = (t + b) / 2f * s[1];
+        float halfW = (r - l) / 2f * s[0] + s[0] * 0.05f;
+        float halfH = (b - t) / 2f * s[1] + s[1] * 0.012f;
+
+        TNode best = null;
+        float bestD = Float.MAX_VALUE;
+        for (TNode n : all) {
+            float dx = Math.abs(n.r.centerX() - cx);
+            float dy = Math.abs(n.r.centerY() - cy);
+            if (dx > halfW || dy > halfH) {
+                continue;
+            }
+            float d = dx + dy;
+            if (d < bestD) {
+                bestD = d;
+                best = n;
+            }
+        }
+        return best == null ? null : best.text;
+    }
+
+    /** {km أو null، دقايق أو null} من أماكن المعايرة؛ null إذا ما في معايرة */
+    private Object[] readByCalib(AccessibilityNodeInfo root) {
+        float[] cal = getCalib();
+        if (cal == null || root == null) {
+            return null;
+        }
+        List<TNode> all = new ArrayList<>();
+        collectTNodes(root, all);
+
+        Double km = null;
+        Integer min = null;
+        String kt = calibRegionText(all, cal[2], cal[3], cal[4], cal[5]);
+        if (kt != null) {
+            km = extractUsKm(cleanUs(kt));
+        }
+        String mt = calibRegionText(all, cal[6], cal[7], cal[8], cal[9]);
+        if (mt != null) {
+            min = extractUsMinutes(cleanUs(mt));
+        }
+        return new Object[]{km, min};
+    }
+
+    private float[] rectFrac(TNode n, int[] s) {
+        if (n == null) {
+            return new float[]{-1f, -1f, -1f, -1f};
+        }
+        return new float[]{n.r.left / (float) s[0], n.r.top / (float) s[1],
+                n.r.right / (float) s[0], n.r.bottom / (float) s[1]};
+    }
+
+    private String pct(float f) {
+        return String.format(java.util.Locale.US, "%.1f", f * 100f);
+    }
+
+    private String shortTxt(String t) {
+        String c = t.replace('\n', ' ').trim();
+        return c.length() > 40 ? c.substring(0, 40) : c;
+    }
+
+    private String scanSig = "";
+    private long scanSigAt = 0L;
+    private long scanFirstAt = 0L;
+    private long scanLastSeenAt = 0L;
+
+    /** true = الشاشة أخذتها المعايرة (ما نضغط عليها)؛ false = كمّل الشغل العادي */
+    private boolean runUsScan(AccessibilityNodeInfo root, long now) {
+        try {
+            /* المعايرة فقط من تطبيق أوبر (مو أي تطبيق فيه كلمة Accept) */
+            CharSequence pk = root.getPackageName();
+            if (pk == null || !pk.toString().startsWith("com.ubercab")) {
+                return false;
+            }
+
+            List<TNode> all = new ArrayList<>();
+            collectTNodes(root, all);
+
+            /* زر القبول: أوطى عقدة نصها «تطابق/اقبل» */
+            TNode accept = null;
+            for (TNode t : all) {
+                if (t.text.length() > 30) {
+                    continue;
+                }
+                boolean m = false;
+                for (String a : US_ACCEPT_TEXTS) {
+                    if (t.text.contains(a)) {
+                        m = true;
+                        break;
+                    }
+                }
+                if (m && (accept == null || t.r.top > accept.r.top)) {
+                    accept = t;
+                }
+            }
+            if (accept == null) {
+                AccessibilityNodeInfo n = findNodeByTexts(root, US_ACCEPT_TEXTS);
+                if (n != null) {
+                    accept = new TNode();
+                    accept.text = "(زر)";
+                    n.getBoundsInScreen(accept.r);
+                }
+            }
+            if (accept == null || accept.r.isEmpty()) {
+                diag("معايرة: ما لقيت زر القبول بهالشاشة، أنتظر الرحلة");
+                return false;
+            }
+
+            if (now - scanLastSeenAt > 3000L) {
+                scanFirstAt = now;
+                scanSig = "";
+            }
+            scanLastSeenAt = now;
+
+            /* المسافة والوقت: أعلى عقدة فوق الزر تطابق النمط */
+            TNode kmN = null;
+            TNode minN = null;
+            for (TNode t : all) {
+                if (t.r.bottom > accept.r.top + 2) {
+                    continue;
+                }
+                String c = cleanUs(t.text);
+                if (extractUsKm(c) != null
+                        && (kmN == null || t.r.top < kmN.r.top)) {
+                    kmN = t;
+                }
+                if (extractUsMinutes(c) != null
+                        && (minN == null || t.r.top < minN.r.top)) {
+                    minN = t;
+                }
+            }
+
+            if (kmN == null && minN == null && now - scanFirstAt < 6000L) {
+                diag("معايرة: لقيت الزر بس ما لقيت المسافة/الوقت بعد، أنتظر");
+                scheduleRecheck(200L);
+                return true;
+            }
+
+            /* ننتظر البطاقة تستقر (ما تتحرك) قبل ما نحفظ الأماكن */
+            String sig = accept.r.toShortString()
+                    + (kmN == null ? "-" : kmN.r.toShortString())
+                    + (minN == null ? "-" : minN.r.toShortString());
+            if (!sig.equals(scanSig)) {
+                scanSig = sig;
+                scanSigAt = now;
+                scheduleRecheck(170L);
+                return true;
+            }
+            if (now - scanSigAt < 150L) {
+                scheduleRecheck(170L - (now - scanSigAt));
+                return true;
+            }
+
+            int[] s = realScreen();
+            float tapX = accept.r.centerX() / (float) s[0];
+            float tapY = accept.r.centerY() / (float) s[1];
+            float[] k = rectFrac(kmN, s);
+            float[] m = rectFrac(minN, s);
+
+            String csv = String.format(java.util.Locale.US,
+                    "%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f",
+                    tapX, tapY, k[0], k[1], k[2], k[3],
+                    m[0], m[1], m[2], m[3]);
+            Prefs.setUsCalib(this, csv);
+            Prefs.setUsScanArmed(this, false);
+            Prefs.setUsTapYPercent(this, tapY * 100f);
+            calibRaw = null;
+
+            String msg = "معايرة ✓ | الشاشة=" + s[0] + "x" + s[1]
+                    + " | زر القبول=(" + pct(tapX) + "%," + pct(tapY) + "%) \""
+                    + shortTxt(accept.text) + "\""
+                    + " | المسافة=" + (kmN == null ? "ما انلقت"
+                    : "\"" + shortTxt(kmN.text) + "\" (" + pct(k[0]) + "%,"
+                    + pct(k[1]) + "%)")
+                    + " | الوقت=" + (minN == null ? "ما انلقى"
+                    : "\"" + shortTxt(minN.text) + "\" (" + pct(m[0]) + "%,"
+                    + pct(m[1]) + "%)");
+            diag(msg);
+
+            try {
+                Toast.makeText(this,
+                        "تمت المعايرة ✓ (بدون ما أضغط على هذي الرحلة)",
+                        Toast.LENGTH_LONG).show();
+            } catch (Exception ignored) {
+            }
+            return true;
+
+        } catch (Exception e) {
+            Log.d(TAG, "runUsScan خطأ: " + e);
+            diag("⚠ خطأ بالمعايرة: " + e);
+            return false;
+        }
+    }
+
     private void startUsBurst() {
         if (!usBurstOn.compareAndSet(false, true)) {
             return;
@@ -1208,10 +1496,8 @@ public class MyAccessibilityService extends AccessibilityService {
                                 ((android.view.WindowManager)
                                         getSystemService(WINDOW_SERVICE))
                                         .getDefaultDisplay().getRealMetrics(dm);
-                                float yPct = Prefs.getUsTapYPercent(
-                                        MyAccessibilityService.this);
-                                tapAt((int) (dm.widthPixels * 0.5f),
-                                        (int) (dm.heightPixels * (yPct / 100f)));
+                                int[] tp = usTapPoint();
+                                tapAt(tp[0], tp[1]);
                                 taps[0]++;
                                 again = true;
                             }
@@ -1590,10 +1876,8 @@ public class MyAccessibilityService extends AccessibilityService {
                 }
                 break;
             default:
-                android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-                float yPct = Prefs.getUsTapYPercent(this);
-                ok = tapAtDur((int) (dm.widthPixels * 0.5f),
-                        (int) (dm.heightPixels * (yPct / 100f)), 30L);
+                int[] tpd = usTapPoint();
+                ok = tapAtDur(tpd[0], tpd[1], 30L);
                 break;
         }
         if (ok && (variant == 1 || variant == 3)) {

@@ -670,6 +670,60 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- ===== معايرة Scan ===== -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="14dp">
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="معايرة الشاشة (Scan)"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="اضغط «ابدأ المعايرة»، شغّل الأتمتة، وانتظر أول رحلة أمريكا. التطبيق يقراها بدون ما يضغط عليها، ويحفظ مكان زر القبول ومكان المسافة والدقائق حسب شاشة هذا الجهاز، ويستخدمها لباقي الرحلات."
+                android:textColor="@color/text_muted"
+                android:textSize="11sp" />
+            <TextView
+                android:id="@+id/tvUsCalibStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
+            <Button
+                android:id="@+id/btnUsScan"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_hero"
+                android:stateListAnimator="@null"
+                android:text="ابدأ المعايرة"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+            <Button
+                android:id="@+id/btnUsScanClear"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_stat_reject"
+                android:stateListAnimator="@null"
+                android:text="مسح المعايرة / إلغاء الانتظار"
+                android:textAllCaps="false"
+                android:textColor="@color/danger"
+                android:textSize="13sp" />
+        </LinearLayout>
+
         <!-- ===== تشخيص ===== -->
         <LinearLayout
             android:layout_width="match_parent"
