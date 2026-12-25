@@ -1041,7 +1041,9 @@ public class MyAccessibilityService extends AccessibilityService {
 
         diag("قراءة: كم=" + km + " وقت=" + minutes
                 + " | الحد: كم=" + maxKm + " وقت=" + maxMinutes
-                + " | النتيجة=" + reason);
+                + " | النتيجة=" + reason
+                + " | نص=" + clean.substring(0, Math.min(180, clean.length()))
+                .replace('\n', ' '));
 
         /* مكان الزبون + الوجهة من نصوص البطاقة */
         String[] places = extractUsPlaces(rootNode, matchButton);
@@ -1509,11 +1511,7 @@ public class MyAccessibilityService extends AccessibilityService {
         try {
             Path path = new Path();
             path.moveTo(x, y);
-            GestureDescription.StrokeDescription stroke =
-                    new GestureDescription.StrokeDescription(path, 0, dur);
-            GestureDescription gesture = new GestureDescription.Builder()
-                    .addStroke(stroke).build();
-            boolean okG = dispatchGesture(gesture, null, null);
+            boolean okG = dispatchTap(path, dur);
             if (okG) {
                 showTapDot(x, y);
             }
@@ -1521,6 +1519,43 @@ public class MyAccessibilityService extends AccessibilityService {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    /* أندرويد يلغي أي لمسة شغالة لما نرسل لمسة جديدة، فالضغطات السريعة
+       المتتالية كانت تلغي بعضها قبل ما توصل لأوبر. نرسل لمسة جديدة فقط
+       بعد ما تنتهي اللي قبلها. */
+    private volatile boolean tapInFlight = false;
+    private volatile long tapStartedAt = 0L;
+
+    private final GestureResultCallback tapCallback =
+            new GestureResultCallback() {
+                @Override
+                public void onCompleted(GestureDescription g) {
+                    tapInFlight = false;
+                }
+
+                @Override
+                public void onCancelled(GestureDescription g) {
+                    tapInFlight = false;
+                }
+            };
+
+    private boolean dispatchTap(Path path, long dur) {
+        long up = SystemClock.uptimeMillis();
+        if (tapInFlight && up - tapStartedAt < 250L) {
+            return false;
+        }
+        GestureDescription.StrokeDescription stroke =
+                new GestureDescription.StrokeDescription(path, 0, dur);
+        GestureDescription gesture = new GestureDescription.Builder()
+                .addStroke(stroke).build();
+        tapInFlight = true;
+        tapStartedAt = up;
+        boolean ok = dispatchGesture(gesture, tapCallback, null);
+        if (!ok) {
+            tapInFlight = false;
+        }
+        return ok;
     }
 
     private boolean tapVariant(AccessibilityNodeInfo node, int variant) {
@@ -1578,13 +1613,7 @@ public class MyAccessibilityService extends AccessibilityService {
             Path path = new Path();
             path.moveTo(x, y);
 
-            GestureDescription.StrokeDescription stroke =
-                    new GestureDescription.StrokeDescription(path, 0, 20);
-
-            GestureDescription gesture = new GestureDescription.Builder()
-                    .addStroke(stroke).build();
-
-            boolean okG = dispatchGesture(gesture, null, null);
+            boolean okG = dispatchTap(path, 20L);
             if (okG) {
                 showTapDot(x, y);
             }
